@@ -346,6 +346,20 @@ adb install /path/to/zello.apk</code></pre>
 
 <p><strong>Audio is not bridged for either docker-android project.</strong> Both run headless by default — HQarroum's image explicitly starts the emulator with <code>-no-audio</code>, and budtmo's does not document any audio passthrough at all. That means ZPTTLink's audio bridge (mic-in → radio-out) has nothing to connect to inside a stock container: there is no virtual sound device reachable from the host. Getting audio into the emulator requires routing PulseAudio over the network into the container yourself — for example, enabling <code>module-native-protocol-tcp</code> on the host's PulseAudio server and pointing the emulator's own <code>-audio-backend</code>/<code>EXTRA_FLAGS</code> at it (see each project's <code>EXTRA_FLAGS</code> environment variable). Exact flags depend on the emulator/QEMU version bundled in the image, so treat this as a starting point, not a copy-paste recipe — consult the specific image's own issues/docs for the audio flags it currently supports. Until that's wired up, these two targets are useful for <strong>testing the ADB PTT trigger path</strong> with Zello's Toggle mode, not for a working end-to-end audio bridge.</p>
 
+<h3>wasmdroid (Browser) — known gap, not yet supported</h3>
+
+<p><a href="https://github.com/Aditya1404Sal/wasmdroid">wasmdroid</a> runs a full Android image inside a browser tab via WebAssembly — a Linux kernel compiled to Wasm, an arm64-to-Wasm JIT for app code, and virgl graphics replayed onto WebGL2 — with no emulator binary to install, no VM, and no container you launch from a shell. It's a genuinely different approach from the four targets above, but as of this writing it does <strong>not</strong> fit ZPTTLink's bridging model, and is documented here as a known gap rather than a working fifth target:</p>
+
+<ul>
+  <li><strong>No ADB.</strong> Not mentioned anywhere in wasmdroid's docs — there's no equivalent to the docker-android/Waydroid ADB path above.</li>
+  <li><strong>No documented keyboard/input injection.</strong> Only touch input is described (the project notes the device becomes touch-ready a few seconds after boot). There is no stated mechanism for pynput/ydotool-style OS keyboard events — or anything else — to reach the Android app running inside the tab, unlike Mac.apk above, whose maintainer explicitly documents "the keyboard reaches the app as a keyboard."</li>
+  <li><strong>No documented audio I/O at all.</strong> This isn't a hedge like Mac.apk's "likely needs BlackHole" — wasmdroid's README and docs simply don't mention an audio backend, virtual device, or WebAudio capture/routing path in either direction. There's nothing for ZPTTLink's audio bridge to connect to.</li>
+  <li><strong>No host-side window or process to target anyway.</strong> wasmdroid runs entirely inside a browser tab (Chrome/Edge/Firefox/Opera; desktop or Android, no iOS; WebGL2 required) — there's no native window for <code>pynput</code> to find, and no local process for ADB or a loopback audio device to attach to, even in principle.</li>
+  <li>wasmdroid is also early-stage (around 1.3k stars, ~44 commits, its own "Share" feature marked Beta as of this writing) — that's not a judgment on the project, just a note that the gaps above may close as it matures.</li>
+</ul>
+
+<p>This is listed here so it isn't re-investigated from scratch later: the targets above show the shape a working target needs — a host-reachable window or ADB endpoint for the PTT trigger, and a host-reachable audio path (real or virtual device) for the bridge. If wasmdroid, or a fork of it, ever documents either one, this section should be revisited.</p>
+
 <h2>Asterisk (USRP) Backend</h2>
 
 <p>Set <code>radio_type: "asterisk"</code> and ZPTTLink connects to a local or remote <a href="https://www.asterisk.org/">Asterisk</a> instance over the network instead of a physical radio interface — using the <strong>USRP protocol</strong>, the UDP audio+PTT wire format Asterisk's <code>app_rpt</code> module (<code>chan_usrp</code>) uses to let an external program act as a "radio" node without being a compiled Asterisk channel driver. No AIOC/CM108/DigiRig hardware is needed for this backend at all.</p>
@@ -471,6 +485,7 @@ adb install /path/to/zello.apk</code></pre>
   <li><strong>ADB PTT is edge-triggered, not press-and-hold.</strong> See <a href="#android-runtime-targets">Android Runtime Targets</a> — it requires Zello's hotkey mode set to Toggle, not Hold.</li>
   <li><strong>No audio bridge into docker-android by default.</strong> Both supported docker-android images run headless with no audio passthrough out of the box; wiring that up is a manual PulseAudio-over-network step outside ZPTTLink's control.</li>
   <li><strong>Waydroid input isolation.</strong> Synthetic key events (ydotool or otherwise) injected on the host are not guaranteed to reach an app running inside Waydroid's container; ADB is the more reliable fallback there too.</li>
+  <li><strong>wasmdroid is not a supported target.</strong> See <a href="#android-runtime-targets">Android Runtime Targets</a> — it has no documented ADB, keyboard injection, or audio I/O path, and runs entirely inside a browser tab with no host-side window or process to bridge into.</li>
 </ul>
 
 <h2>License</h2>
